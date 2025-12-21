@@ -1,3 +1,5 @@
+% routingoverlaps.m
+
 clear; clc;
 
 if isfile('dataset_topologies.dat')
@@ -32,73 +34,57 @@ for i = 1:length(lambdas)
         candidates(candidates == gw) = []; 
         
         limit_n = min(max_flows_sim, numel(candidates));
-        perm_sources = candidates(randperm(numel(candidates)));
-        
-        paths_SP = cell(1, limit_n);
-        paths_MO = cell(1, limit_n);
         
         for n = 1:limit_n
-            source_node = perm_sources(n);
+            sources_n = candidates(randperm(numel(candidates), n));
+            
+            paths_SP = cell(1, n);
+            paths_MO = cell(1, n);
             
             % SP 
-            [p_sp, ~] = shortestpath(G_base, source_node, gw, 'Method', 'positive');
-            paths_SP{n} = p_sp;
+            for f = 1:n
+                source_node = sources_n(f);
+                [p_sp, ~] = shortestpath(G_base, source_node, gw, 'Method', 'unweighted');
+                paths_SP{f} = p_sp;
+            end
             
             [ov, hp] = calculate_metrics(paths_SP(1:n));
             sum_ov_SP(n) = sum_ov_SP(n) + ov;
-            sum_hp_SP(n) = sum_hp_SP(n) + hp; % estoy contando el gateway? de n a gateway y des pues de otro n al mismo gateway cuenta gateway dos veces?
+            sum_hp_SP(n) = sum_hp_SP(n) + hp; % estoy contando el gateway? de n a gateway y despues de otro n al mismo gateway cuenta gateway dos veces?
             
             % MO
-            current_MO_set = paths_MO(1:n);
-            [p_init, ~] = shortestpath(G_base, source_node, gw, 'Method', 'positive');
-            current_MO_set{n} = p_init;
-            
-            min_Omega = inf;
-            best_paths = current_MO_set;
-            
-            A_w = spones(adjacency(G_base, 'weighted'));
+            current_set = paths_SP(1:n);   % Φ^0
+            best_paths = current_set;
+            min_Omega = count_overlaps(current_set);
             
             for iter = 1:k_max
-                current_Omega = count_overlaps(current_MO_set);
+                W = build_weight_matrix(G_base, current_set, density_Psi);
+                G_w = graph(W);
+                
+                new_set = cell(1, n);
+                for f = 1:n
+                    src = current_set{f}(1);
+                    [new_p, ~] = shortestpath(G_w, src, gw, 'Method', 'positive');
+                    new_set{f} = new_p;
+                end
+                
+                current_Omega = count_overlaps(new_set);
                 if current_Omega < min_Omega
                     min_Omega = current_Omega;
-                    best_paths = current_MO_set;
+                    best_paths = new_set;
                     if min_Omega == 0, break; end
                 end
                 
-                node_usage = zeros(1, N);
-                for p_idx = 1:n
-                    p_curr = current_MO_set{p_idx};
-                    if numel(p_curr) > 2
-                        mid_nodes = p_curr(2:end-1);
-                        node_usage(mid_nodes) = node_usage(mid_nodes) + 1;
-                    end
-                end
-                
-                [u_idx, v_idx] = find(triu(A_w > 0));
-                for e = 1:length(u_idx)
-                    u = u_idx(e); v = v_idx(e);
-                    
-                    ov_u = max(0, node_usage(u) - 1);
-                    ov_v = max(0, node_usage(v) - 1);
-                    
-                    new_W = 1 + (ov_u + ov_v) * density_Psi;
-                    A_w(u, v) = new_W; A_w(v, u) = new_W;
-                end
-                
-                G_w = graph(A_w);
-                for f = 1:n
-                    src = current_MO_set{f}(1);
-                    [new_p, ~] = shortestpath(G_w, src, gw, 'Method', 'positive');
-                    current_MO_set{f} = new_p;
-                end %% estar seguro de que actualiza la ruta al calcular el peso para cada iteracion, verificar que genera nuevas rutas
+                current_set = new_set; % Φ^(k) -> Φ^(k+1)
             end
+            
             paths_MO(1:n) = best_paths;
             
             [ov, hp] = calculate_metrics(paths_MO(1:n));
             sum_ov_MO(n) = sum_ov_MO(n) + ov;
             sum_hp_MO(n) = sum_hp_MO(n) + hp;
         end
+        
         if mod(k, 25) == 0, fprintf('.'); end
     end
     fprintf('\n');
@@ -140,4 +126,54 @@ function omega = count_overlaps(paths)
     counts = histcounts(nodes_to_count, 1:(max_id+1));
     valid = counts(counts > 1);
     omega = sum(valid .* (valid - 1) / 2);
+end
+
+function W = build_weight_matrix(G_base, paths, psi)
+
+    A = full(adjacency(G_base));
+    W = A;
+    W(W ~= 0) = 1;
+    
+    n = length(paths);
+    internal_nodes = cell(1, n);
+    for i = 1:n
+        p = paths{i};
+        if numel(p) > 2
+            internal_nodes{i} = p(2:end-1);
+        else
+            internal_nodes{i} = [];
+        end
+    end
+    
+    for i = 1:(n-1)
+        for j = (i+1):n
+            common = intersect(internal_nodes{i}, internal_nodes{j});
+            delta_ij = numel(common);
+            if delta_ij == 0
+                continue;
+            end
+            
+            nodes_ij = union(internal_nodes{i}, internal_nodes{j});
+            if numel(nodes_ij) < 2
+                continue;
+            end
+            
+            w_new = 1 + delta_ij * psi;
+            subA = A(nodes_ij, nodes_ij);
+            [r, c] = find(subA);
+            if isempty(r)
+                continue;
+            end
+            
+            u = nodes_ij(r);
+            v = nodes_ij(c);
+            for e = 1:length(u)
+                if W(u(e), v(e)) ~= 0
+                    if W(u(e), v(e)) < w_new
+                        W(u(e), v(e)) = w_new;
+                    end
+                end
+            end
+        end
+    end
 end

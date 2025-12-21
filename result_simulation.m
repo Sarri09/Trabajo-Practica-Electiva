@@ -12,18 +12,18 @@ end
 
 x_flows = 1:max_flows_sim;
 
-% Estilos Visuales (Aprox Paper)
+
 colors = {'b', 'r', 'k'};           
 markers_SP = {'s-', 'o-', '^-'};    
-markers_MO = {'s--', 'o--', '^--'}; 
+markers_MO = {'--', '--', '--'};
 
-% --- FIGURA 2: OVERLAPS ---
+% FIGURA 2: OVERLAPS
 figure('Name', 'Fig 2: Overlaps', 'Color', 'w');
 hold on; grid on;
 for i = 1:length(lambdas)
     plot(x_flows, res_overlaps_SP(i, :), markers_SP{i}, 'Color', colors{i}, 'LineWidth', 1.5, ...
         'DisplayName', sprintf('\\lambda=%d, SP', lambdas(i)));
-    plot(x_flows, res_overlaps_MO(i, :), markers_MO{i}, 'Color', colors{i}, 'LineWidth', 1.5, ...
+    plot(x_flows, res_overlaps_MO(i, :), markers_MO{i}, 'Color', colors{i}, 'LineWidth', 2.2, ... 
         'DisplayName', sprintf('\\lambda=%d, MO', lambdas(i)));
 end
 xlabel('# of flows (n)');
@@ -32,13 +32,13 @@ xlim([2 max_flows_sim]);
 title('Average number of overlaps');
 legend('Location', 'NorthWest');
 
-% --- FIGURA 3: ROUTES LENGTH ---
+% FIGURA 3: ROUTES LENGTH 
 figure('Name', 'Fig 3: Route Length', 'Color', 'w');
 hold on; grid on;
 for i = 1:length(lambdas)
     plot(x_flows, res_hops_SP(i, :), markers_SP{i}, 'Color', colors{i}, 'LineWidth', 1.5, ...
         'DisplayName', sprintf('\\lambda=%d, SP', lambdas(i)));
-    plot(x_flows, res_hops_MO(i, :), markers_MO{i}, 'Color', colors{i}, 'LineWidth', 1.5, ...
+    plot(x_flows, res_hops_MO(i, :), markers_MO{i}, 'Color', colors{i}, 'LineWidth', 2.2, ...
         'DisplayName', sprintf('\\lambda=%d, MO', lambdas(i)));
 end
 xlabel('# of flows (n)');
